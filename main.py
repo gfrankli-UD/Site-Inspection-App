@@ -1,5 +1,13 @@
-from drafter import *
 from dataclasses import dataclass
+from drafter import *
+
+set_website_style("sakura")
+add_website_css("""
+button {
+    border: 2px solid orange;
+    padding: 12px;
+    margin: 8px }
+""")
 
 @dataclass
 class InspectionReport:
@@ -7,6 +15,8 @@ class InspectionReport:
     safety_score: int
     issue_description: str
     resolved: bool
+    project_status: str
+    status_description: str
 
 @dataclass
 class State:
@@ -14,7 +24,7 @@ class State:
     current_project: str
     total_inspections: int
     safety_alerts: int
-    manager_notes: str
+    manager_notes: list
     
 @route
 def index(state: State)-> Page:
@@ -25,18 +35,58 @@ def index(state: State)-> Page:
         A page containing project information, safety alerts,
         inspection totals, and navigation buttons.
     """
-    return Page(state, [
-        "Site Inspection Manager",
-        "Current Project: " + state.current_project,
-        "Total Inspections: " + str(state.total_inspections),
-        "Open Alerts: " + str(state.safety_alerts),
+    completed_projects = 0
 
-        Button("New Inspection", new_inspection),
-        Button("View Reports", view_reports),
-        Button("Safety Alerts", safety_alerts_page),
-        Button("Project Status", project_status),
-        Button("Manager Notes", manager_notes_page),
-        Button("Statistics", statistics),
+    for report in state.reports:
+        if report.resolved:
+            completed_projects += 1
+    return Page(state, [
+        Header("Site Inspection Manager"),
+
+        "-----",
+
+        "Current Project: " + state.current_project,
+    
+        " ",
+
+        "Total Inspections: " +
+        str(state.total_inspections),
+        
+        " ",
+
+        "Open Alerts: " +
+        str(state.safety_alerts),
+        
+        " ",
+        
+        "Completed Projects: " + str(completed_projects),
+
+        "-----",
+
+        Button("New Inspection", "new_inspection"),
+    
+        " ",
+
+        Button("View Reports", "view_reports"),
+    
+        " ",
+    
+        Button("Safety Alerts", "safety_alerts_page"),
+    
+        " ",
+        
+        Button("Project Status", "project_status"),
+    
+        " ",
+        
+        Button("Manager Notes", "manager_notes_page"),
+    
+        " ",
+        
+        Button("Statistics", "statistics"),
+
+        " ",
+
         Button("Resolve Issue", "resolve_issue_page")
     ])
 
@@ -50,21 +100,35 @@ def new_inspection(state: State):
         A page containng inspection input fields and a submit button.
     """
     return Page(state, [
-        "Create Inspection",
+        Header("New Inspection"),
 
-        "Project Name",
-        TextBox("project"),
+    "",
 
-        "Safety Score",
-        TextBox("score"),
+    "Project Name:",
+    TextBox("project", ""),
 
-        "Issue Description",
-        TextArea("issue"),
+    "",
 
-        "Hazard Present",
-        CheckBox("hazard"),
+    "Safety Score (0-100):",
+    TextBox("score", ""),
 
-        Button("Submit", "submit_inspection")
+    "",
+
+    "Issue Description:",
+    TextArea("issue"),
+
+    "",
+
+    "Hazard Present:",
+    CheckBox("hazard"),
+
+    "",
+
+    Button("Submit Inspection", "submit_inspection"),
+
+    "",
+
+    Button("Home", "index")
     ])
 
 @route
@@ -103,7 +167,7 @@ def submit_inspection(state: State, project: str, score: str, issue: str, hazard
             Button("Back", "new_inspection")
         ])
 
-    report = InspectionReport(project, safety_score, issue, False)
+    report = InspectionReport(project, safety_score, issue, False, "On Schedule", "No status updates.")
 
     state.reports.append(report)
     state.current_project = project
@@ -123,23 +187,82 @@ def view_reports(state: State):
     Returns:
         A page listing all submitted inspection reports.
     """
+    if len(state.reports) == 0:
+        return Page(state, [
+            Header("No Inspection Reports"),
+            "There are currently no inspection reports saved.",
+            "Please create an inspection before viewing reports.",
+            Button("Home", "index")
+        ])
+    
     content = [
-        "Inspection Reports"
-    ]
+    Header("Inspection Reports"),
+
+    "",
+
+    "OPEN PROJECTS",
+
+    "--------------------"
+]
 
     for report in state.reports:
-        if report.resolved:
-            status = "Resolved"
-    else:
-        status = "Open"
 
-    content.append(
-        report.project_name +
-        " | Score: " +
-        str(report.safety_score) +
-        " | Status: " +
-        status
-    )
+        if not report.resolved:
+
+            content.append(
+                "Project: " + report.project_name
+            )
+
+            content.append(
+                "Score: " +
+                str(report.safety_score)
+            )
+
+            content.append(
+                "Issue: " +
+                report.issue_description
+            )
+
+            content.append(
+                "Status: Open"
+            )
+
+            content.append(
+                "--------------------"
+            )
+
+    content.append("")
+
+    content.append("COMPLETED PROJECTS")
+
+    content.append("--------------------")
+
+    for report in state.reports:
+
+        if report.resolved:
+
+            content.append(
+                "Project: " +
+                report.project_name
+            )
+
+            content.append(
+                "Score: " +
+                str(report.safety_score)
+            )
+
+            content.append(
+                "Issue: " +
+                 report.issue_description
+            )
+
+            content.append(
+                "Status: Resolved"
+            )
+
+            content.append(
+                "--------------------"
+            )
 
     content.append(Button("Home", "index"))
 
@@ -154,12 +277,22 @@ def safety_alerts_page(state: State):
     Returns:
         A page containing active safety alerts and warnings.
     """
+    if len(state.reports) == 0:
+        return Page(state, [
+            Header("No Safety Alerts"),
+            "There are currently no inspection reports available.",
+            Button("Home", "index")
+        ])
+
     content = ["Safety Alerts"]
 
     for report in state.reports:
 
         if report.safety_score < 70:
-            content.append("WARNING: " + report.project_name)
+            content.append("Project: " + report.project_name)
+            content.append("WARNING: Safety score below 70")
+            content.append("Issue: " + report.issue_description)
+            content.append("---------------------")
 
         if not report.resolved:
             content.append("Open Issue: " + report.issue_description)
@@ -177,13 +310,105 @@ def project_status(state: State):
     Returns:
         A page showing project status information.
     """
-    status = "On Schedule"
+    if len(state.reports) == 0:
+        return Page(state, [
+            Header("No Project Information"),
+            "No inspection reports have been created.",
+            Button("Home", "index")
+        ])
 
-    if state.safety_alerts > 3:
-        status = "Needs Attention"
+    content = [
+        Header("Project Status")
+    ]
 
-    return Page(state, ["Project Status", "Current Project: " + state.current_project, "Status: " + status,
+    for report in state.reports:
+
+        content.append("Project: " + report.project_name)
+        content.append("Current Status: " +
+                       report.project_status)
+
+        content.append("Description: " +
+                       report.status_description)
+
+        content.append("---------------------")
+
+    content.append(Button("Update Status",
+                          "update_project_status_page"))
+
+    content.append(Button("Home", "index"))
+
+    return Page(state, content)
+
+@route
+def update_project_status_page(state: State) -> Page:
+    """
+    Allows a manager to update the status
+    of a project.
+    """
+
+    return Page(state, [
+        Header("Update Project Status"),
+
+        "Project Name:",
+        TextBox("project_name", " "),
+
+        " ",
+
+        "New Status:",
+        SelectBox(
+            "new_status",
+            ["On Schedule",
+             "Postponed",
+             "Cancelled"]
+        ),
+
+        " ",
+
+        "Status Description:",
+
+        TextBox(
+            "status_description",
+            ""
+        ),
+
+        " ",
+
+        Button(
+            "Save Status",
+            "update_project_status"
+        ),
+
         Button("Home", "index")
+    ])
+
+@route
+def update_project_status(
+        state: State,
+        project_name: str,
+        new_status: str,
+        status_description: str
+        ) -> Page:
+    """
+    Updates a project's schedule status.
+    """
+
+    for report in state.reports:
+
+        if report.project_name == project_name:
+
+            report.project_status = new_status
+
+            report.status_description = (
+                status_description
+            )
+
+            return project_status(state)
+
+    return Page(state, [
+        Header("Project Not Found"),
+        "The project could not be found.",
+        Button("Back",
+               "update_project_status_page")
     ])
 
 @route
@@ -196,14 +421,23 @@ def manager_notes_page(state: State):
         A page containing a text area for entering manager notes.
     """
     return Page(state, [
-        "Manager Notes",
-        TextArea("notes"),
-        Button("Save", save_notes),
+        Header("Manager Notes"),
+
+        "Project Name:",
+        TextBox("project_name", ""),
+
+        "Note:",
+        TextBox("note_text", ""),
+
+        Button("Save Note", "save_notes"),
+
+        Button("View Notes", "view_notes"),
+
         Button("Home", "index")
     ])
 
 @route
-def save_notes(state: State, notes: str):
+def save_notes(state: State, project_name: str, note_text: str) -> Page:
     """Saves manager notes into the website state.
     Args:
         state: The current website state.
@@ -211,12 +445,64 @@ def save_notes(state: State, notes: str):
     Returns:
         A page displaying the saved notes.
     """
-    state.manager_notes = notes
+    project_exists = False
+
+    for report in state.reports:
+        if report.project_name == project_name:
+            project_exists = True
+
+    if not project_exists:
+        return Page(state, [
+            Header("Error"),
+            "Project does not exist.",
+            Button("Back", "manager_notes_page")
+        ])
+
+    state.manager_notes.append([project_name, note_text])
 
     return Page(state, [
-        "Notes Saved",
-        state.manager_notes,
-        Button("Home", "index")])
+        Header("Note Saved"),
+        "Project: " + project_name,
+        "Note: " + note_text,
+        Button("View Notes", "view_notes"),
+        Button("Home", "index")
+    ])
+
+@route
+def view_notes(state: State) -> Page:
+    """
+    Description:
+        Displays all saved manager notes.
+
+    Args:
+        state: The current website state.
+
+    Returns:
+        A page containing all saved notes.
+    """
+    if len(state.manager_notes) == 0:
+        return Page(state, [
+            Header("No Manager Notes"),
+            "There are currently no saved notes.",
+            Button("Home", "index")
+        ])
+
+    content = [
+        Header("Saved Manager Notes")
+    ]
+
+    for note in state.manager_notes:
+        content.append("Project: " + note[0])
+        content.append("")
+        content.append("Manager Note:")
+        content.append(note[1])
+        content.append("")
+        content.append("--------------------")
+        content.append("")
+
+    content.append(Button("Home", "index"))
+
+    return Page(state, content)
 
 @route
 def statistics(state: State):
@@ -227,6 +513,13 @@ def statistics(state: State):
     Returns:
         A page displaying inspection statistics.
     """
+    if len(state.reports) == 0:
+        return Page(state, [
+            Header("No Statistics Available"),
+            "Please create at least one inspection report first.",
+            Button("Home", "index")
+        ])
+
     average = 0.0
 
     if len(state.reports) > 0:
@@ -236,10 +529,25 @@ def statistics(state: State):
         average = total / len(state.reports)
 
     return Page(state, [
-        "Statistics",
-        "Inspections: " + str(state.total_inspections),
-        "Average Score: " + str(round(average, 1)),
-        "Alerts: " + str(state.safety_alerts),
+            Header("Statistics"),
+
+        "",
+
+        "Total Inspections: " +
+        str(state.total_inspections),
+
+        "",
+
+        "Average Safety Score: " +
+        str(round(average, 1)),
+
+        "",
+
+        "Open Safety Alerts: " +
+        str(state.safety_alerts),
+
+        "",
+
         Button("Home", "index")
     ])
 
@@ -252,6 +560,13 @@ def resolve_issue_page(state: State) -> Page:
     Return:
         A page containing a textbox and resolve button.
     """
+    if len(state.reports) == 0:
+        return Page(state, [
+            Header("No Issues To Resolve"),
+            "There are currently no inspection reports saved.",
+            Button("Home", "index")
+        ])
+
     return Page(state, [
         Header("Resolve Safety Issue"),
 
@@ -280,15 +595,17 @@ def resolve_issue(state: State,
     """
 
     for report in state.reports:
-
         if report.project_name == project_to_resolve:
             if report.resolved == False:
                 report.resolved = True
+                report.project_status = "Completed"
+                report.status_description = (
+                "Project successfully completed."
+                )
                 if state.safety_alerts > 0:
                     state.safety_alerts -= 1
-
     return index(state)
 
-start_server(State([], "", 0, 0, ""))
+start_server(State([], "", 0, 0, []))
 
 
